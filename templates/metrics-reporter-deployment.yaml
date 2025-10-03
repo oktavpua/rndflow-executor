@@ -1,0 +1,66 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "rndflow-executor.fullname" . }}-metrics-reporter
+  labels:
+    app: {{ include "rndflow-executor.fullname" . }}-metrics-reporter
+spec:
+  selector:
+    matchLabels:
+      app: {{ include "rndflow-executor.fullname" . }}-metrics-reporter
+  replicas: {{ .Values.config.replicas }}
+  template:
+    metadata:
+      labels:
+        app: {{ include "rndflow-executor.fullname" . }}-metrics-reporter
+    spec:
+      serviceAccountName: {{ include "rndflow-executor.fullname" . }}-account
+      {{ if .Values.config.imagePullSecret }}
+      imagePullSecrets:
+        - name: "{{ .Values.config.imagePullSecret }}"
+      {{ end }}
+      containers:
+        - name: metrics-reporter
+          image: "{{ .Values.config.registry }}/{{ .Values.config.image }}"
+          imagePullPolicy: {{.Values.config.imagePullPolicy }}  
+          command:
+            - "./boot.sh"
+            - "metrics-reporter"
+          env:
+            - name: EXECUTOR_API_SERVER
+              value: {{ required ".Values.config.apiHost is required" .Values.config.apiHost }}
+            - name: EXECUTOR_API_SERVER_DIRECT
+              value: {{ .Values.config.apiHostDirect | default "" }}
+            - name: EXECUTOR_LABEL
+              value: {{ .Values.config.executorLabel }}
+            - name: EXECUTOR_NAMESPACE
+              value: {{ .Release.Namespace | default "default" }}
+            - name: EXECUTOR_NODE_SELECTOR
+              value: {{ .Values.config.nodeSelector }}
+            - name: EXECUTOR_JOB_PREFIX
+              value: {{ .Release.Name }}-job
+            - name: PYTHONUNBUFFERED
+              value: "yes"
+            {{- if .Values.config.logging_level }}
+            - name: EXECUTOR_LOGGING_LEVEL
+              value: {{ .Values.config.logging_level }}
+            {{- end }}
+
+          resources:
+{{ toYaml .Values.config.resources | indent 12 }}
+          volumeMounts:
+            - name: key
+              mountPath: "/rndflow/private"
+              readOnly: true
+      volumes:
+        - name: key
+          secret:
+            secretName: {{ required ".Values.config.keySecret is required" .Values.config.keySecret }}
+
+      {{- if .Values.config.nodeName }}
+      nodeName: "{{ .Values.config.nodeName }}"
+      {{- end }}
+      {{- if .Values.config.affinity }}
+      affinity:
+        {{- toYaml .Values.config.affinity | nindent 8 }}
+      {{- end }}
